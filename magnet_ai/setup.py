@@ -223,7 +223,8 @@ def step_qb(apply):
         time.sleep(1)
         v = providers.qb_ready()
         if v:
-            _say("   起来了：WebUI 在 127.0.0.1:8080（版本 %s）" % v)
+            _say("   起来了：WebUI 在 127.0.0.1:%s（版本 %s）"
+                 % (providers.qb_live_port() or "?", v))
             break
     else:
         _say("   WebUI 没起来。手动打开 qBittorrent 一次，再跑这条命令")
