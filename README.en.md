@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-2f855a"></a>
 </p>
 
-<h3 align="center">One sentence in, one magnet out — then it installs the thing for you.</h3>
+<h3 align="center">Search for what you want to download — it finds the build that fits your Mac, then installs it for you.</h3>
 
 ```bash
 pipx install magnet-ai && pipx ensurepath && magnet-ai-setup --apply --install-app
