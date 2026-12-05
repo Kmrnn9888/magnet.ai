@@ -7,9 +7,10 @@ import subprocess
 import urllib.error
 import urllib.request
 
+from . import paths
 HOME = os.path.expanduser("~")
-CFG = os.path.join(HOME, ".radar", "config.json")
-DATA = os.path.join(HOME, ".radar", "usage")
+CFG = paths.config_path()
+DATA = paths.usage_dir()
 
 # mode:  none  → 关掉 AI，搜索按原词直搜，安装走本地规则（开箱就能用）
 #        agent → 本机一个带 terminal 的 CLI（hermes / claude / codex ...），

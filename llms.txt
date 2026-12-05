@@ -31,5 +31,5 @@ MCP (stdio): {"command": "magnet-ai-mcp"}
 
 ## Notes
 
-- `~/.radar/config.json` may hold an API key; never print it
+- `~/.magnet-ai/config.json` may hold an API key; never print it
 - Recommended versions from public sources are often old; say so rather than promising

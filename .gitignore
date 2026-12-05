@@ -7,8 +7,13 @@ learned.json
 machine.json
 *.log
 __pycache__/
+*.py[cod]
 .DS_Store
 dist/
 build/
 *.egg-info/
 .venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/

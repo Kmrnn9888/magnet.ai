@@ -29,45 +29,51 @@
 
 ## 跑起来
 
-**最省事（装了 pipx 的话）**
+**从仓库跑（现在唯一验证过的路）**
 
 ```bash
-pipx install magnet-ai
-magnet-ai-setup --apply --install-app
+git clone https://github.com/Kmrnn9888/magnet.ai && cd magnet.ai
+python3 -m magnet_ai.setup                 # 体检：这台机器缺什么，只读不写
+python3 -m magnet_ai.setup --apply --install-app   # 配好 + 装成 /Applications/magnet.ai.app
 ```
 
 这一条会把该做的都做了：认机器、认本机的 agent CLI、装成
 `/Applications/magnet.ai.app`；**如果这台机器一个下载器都没有，会问你一句要不要装
 qBittorrent，同意就装上、打开局域网接口、配好**，之后点「加入下载」是后台请求，
-不弹窗不抢焦点。
+不弹窗不抢焦点。不想让它碰下载器加 `--no-downloader`；不想被问加 `--yes`。
 
-装完在启动台双击 **magnet.ai**：不弹终端、不占 Dock，浏览器自己开页面。
-不想让它碰下载器，加 `--no-downloader`。
+装完之后在启动台双击 **magnet.ai**：不弹终端、不占 Dock，浏览器自己开页面。
 
-**从仓库跑（想改代码就用这个）**
-
-```bash
-git clone https://github.com/Kmrnn9888/magnet.ai && cd magnet.ai
-python3 -m magnet_ai.setup                 # 体检：这台机器缺什么，只读不写
-python3 -m magnet_ai.setup --apply --install-app
-```
-
-上面那条已经包含下载器那一步。只想补这一步（已经装过 app 了）：
+已经装过 app、只想补下载器那一步：
 
 ```bash
 magnet-ai-setup --configure-qbittorrent --apply
 ```
 
-它只做一件事：让 qBittorrent 认自己本机这个接口。要重来一遍就加 `--yes`。
+它只做一件事：让 qBittorrent 认自己本机这个接口（会退出应用、只补缺的键、先存
+`.bak`、再打开）。要重来一遍就加 `--yes`。要 macOS 12+ / Python 3.9（系统自带就够），
+零第三方依赖。
 
-两条路装出来的是同一个东西。要 macOS 12+ / Python 3.9（系统自带就够），零第三方依赖。
+**pipx / pip（PyPI 包还没发上去，现在这条会失败 —— 见下面的状态）**
 
-第一次运行会在 `~/.radar/` 里生成 `machine.json`（这台机器是什么）和 `config.json`
-（你的设置）。`magnet-ai-setup` 会把本机的 agent CLI（claude / codex / gemini /
-opencode）自动认出来写进 `ai.cmd`——**它自己就是那个 AI**，不用另外买 key。
+```bash
+# pipx install magnet-ai        ← 包目前不在 PyPI 上，先别跑
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .                # 想用命令行的四个入口就装成 editable
+magnet-ai-setup --apply --install-app
+```
 
-首页那面「推荐」墙是搜出来的，仓库里不带内容，都是 macOS 原生（.dmg / .pkg），
-.exe 会被过滤掉。版本可能偏旧，那是公开源上的现状，要最新版请去官网。
+> **状态**：`magnet-ai` 这个包还没发布到 PyPI（发布流水线已经在
+> `.github/workflows/publish.yml` 里，等 PyPI 侧配好 trusted publisher、打个 tag
+> 就发）。在那之前只有「从仓库跑」这条路是通的，README 里不会再给一条跑不通的命令。
+
+要 macOS 12+ / Python 3.9（系统自带就够），零第三方依赖。仓库里直接跑还可以用
+`./radar`（等价于 `python3 -m magnet_ai.server`）。
+
+第一次运行会在 `~/.magnet-ai/` 里生成 `machine.json`（这台机器是什么）、
+`config.json`（你的设置）和 `bootstrap.json`（下载器那一步的进度，页面轮询它）。老版本用的是 `~/.radar/`，升级后第一次运行会自动拷一份
+过去、旧目录原样留着。`magnet-ai-setup` 会把本机的 agent CLI（claude / codex /
+gemini / opencode）自动认出来写进 `ai.cmd`——**它自己就是那个 AI**，不用另外买 key。
 
 想开机会自己起来：系统设置 → 通用 → 登录项 → 加 `magnet.ai`。
 
@@ -89,7 +95,7 @@ opencode）自动认出来写进 `ai.cmd`——**它自己就是那个 AI**，�
 |---|---|
 | `search_resources` | 一句话进，排好序的磁力列表出（含做种数、体积、这台机器能不能跑） |
 | `add_to_downloader` | 把磁力交给本机下载器 |
-| `install_folder` | 传一个下载好的文件夹，出安装步骤；`apply=true` 才真的动手 |
+| `install_folder` | 传一个下载好的文件夹，出安装步骤；`apply=true` 才真的动手，`dry_run=true` 只报命令 |
 | `machine_info` | 这台机器是什么，用来回答「我这台能不能跑」 |
 
 用 agent 的时候你不需要打开网页——它在后台跑，agent 调它。
@@ -106,17 +112,27 @@ opencode）自动认出来写进 `ai.cmd`——**它自己就是那个 AI**，�
 ## 三个设计决定
 
 - **模型只提案，不执行。** 它写出来的每一步都要过闸：动作必须在白名单里，路径必须是
-  包内此刻真实存在的相对路径，后缀要对得上。编的路径、绝对路径、`..`、后缀不符的
-  一律丢弃；丢空了就退回不依赖 AI 的确定性方案。
+  包内此刻真实存在、**`realpath` 之后仍然在包内**的相对路径（符号链接逃逸也算越界），
+  后缀要对得上。编的路径、绝对路径、`..`、后缀不符的一律丢弃；丢空了就退回不依赖
+  AI 的确定性方案。
 - **判断不交给模型。** 内核反作弊、Denuvo、Linux 包、只有补丁没有本体——这些是
   `rules.py` 里的硬规则，命中直接标红，模型只在你筛过的结果里挑。
 - **不绑定任何一家。** 换下载器、换 wine 层、换 AI 后端，都是改表里一行。
+
+## 装之前你会看到什么
+
+- `install_folder` 默认只出方案。要真装得显式 `apply=true`；想先看它会跑哪几条命令，
+  用 `dry_run=true`，输出的就是逐条 argv，不碰磁盘。
+- 每个 `.pkg` 装之前先 `pkgutil --check-signature`，签名主体写进日志（没人签的也照
+  实说）。要硬性拒绝未签名的包，设 `MAGNET_AI_REQUIRE_SIGNED_PKG=1`。
+- `.dmg` 一律只读挂载（`hdiutil attach -readonly -noautoopen`），卸载在 `finally` 里。
+- 脚本类补丁不经过 shell：直接执行，没有下位解释器才退回 `/bin/sh`。
 
 ## 它不带什么
 
 不带索引器清单，不带磁力链，不带任何内容。`catalog.json` 和 `essentials.json`
 在你本地生成，不进仓库。`innoextract` 用 `brew install innoextract` 装（比塞一个
-exe 进仓库干净）；VC6 运行库这类东西放在 `~/.radar/vendor/` 就会被自动补进瓶。
+exe 进仓库干净）；VC6 运行库这类东西放在 `~/.magnet-ai/vendor/` 就会被自动补进瓶。
 
 ## 已知的边界
 
@@ -127,11 +143,30 @@ exe 进仓库干净）；VC6 运行库这类东西放在 `~/.radar/vendor/` 就�
   挑没在下东西的时候装，或者装完自己手动跑一次 `--configure-qbittorrent`。
 - GUI 向导式安装器仍然要你自己点「下一步」，它只是把安装器启动起来并等它退出。
 - 平台能不能跑这件事，现在是一张「要求表」加你本机的硬件算出来的结论，不是实测。
+- 从 pip 安装时包里不带 `assets/icon.png`，所以 `--install-app` 生成的 app 没有
+  自定义图标（结构完整、能开）；想要图标就从仓库跑。
+
+## 开发
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest            # 单测 + 真实跑一遍四个入口（沙箱 HOME，不碰你的 ~/.magnet-ai）
+ruff check .
+python -m build && twine check dist/*
+```
+
+报 bug 请附 `magnet-ai-setup --json` 的输出和 `~/.magnet-ai/logs/` 里对应的那份日志。
+
+## 免责
+
+本项目只做检索与安装编排：不托管、不提供、不上传任何资源，也不替你判断某个资源的
+合法性。索引器、磁力链和下载到的内容都由你自己选择，随之而来的版权与安全风险由使用
+者自负。装任何来路不明的软件之前，先想清楚你在信谁。
 
 ## License
 
-MIT
-名字说明：仓库叫 magnet.ai，代码里它管自己叫 Radar（终端里会打印 `Radar on http://127.0.0.1:8125`），是同一个东西，不用改。
+MIT。仓库名是 `magnet.ai`，包名是 `magnet-ai`，数据目录是 `~/.magnet-ai`——同一个东西。
 
 ## 什么情况下你会用到它
 
@@ -148,7 +183,8 @@ MIT
 
 ### 一定要装 qBittorrent 吗？
 不一定。它认 qBittorrent / Transmission / Motrix / Folx / Deluge / Vuze，
-一个都没有就把磁力复制到剪贴板，你自己贴。
+一个都没有就把磁力复制到剪贴板，你自己贴。一个都没有时它会问一句要不要装
+qBittorrent，`--no-downloader` 可以整段跳过。
 
 ### 要 API key 吗？
 不要。它能直接调用你本机已有的 agent CLI（claude / codex / gemini / opencode），
@@ -158,4 +194,4 @@ MIT
 Mac 原生优先。Windows 版要靠 wine 层（CrossOver / Whisky），装了就能跑，没装就标红。
 
 ### 会不会上传我的东西？
-不会。全程 127.0.0.1，没有账号、没有云端、配置文件在 `~/.radar/`。
+不会。全程 127.0.0.1，没有账号、没有云端，配置和数据都在 `~/.magnet-ai/`。

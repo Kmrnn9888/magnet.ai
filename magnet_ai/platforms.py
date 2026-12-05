@@ -1,7 +1,7 @@
 """Can it run here? Rules, not verdicts.
 
 Each title says what it NEEDS; the answer is computed against this machine
-(`~/.radar/machine.json`). Nobody's conclusion is hard-coded, so the same table
+(`~/.magnet-ai/machine.json`). Nobody's conclusion is hard-coded, so the same table
 is right on a base M4 and on a Mac Studio — and wrong for neither.
 
 Adding a title: one line, stating the requirement, not the result.
@@ -138,7 +138,7 @@ def verdict(label, cat="", machine=None):
 
 
 def machine_line(m=None):
-    """One line for the page header: what Radar thinks this machine is."""
+    """One line for the page header: what magnet.ai thinks this machine is."""
     m = m or detect.load()
     bits = [m.get("chip") or "未知芯片"]
     if m.get("ram_gb"):

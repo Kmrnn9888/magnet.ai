@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · py${{ matrix.py }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the oldest Python we claim, on the oldest runner that still exists
+          - { os: macos-15, py: "3.9" }
+          - { os: macos-15, py: "3.12" }
+          - { os: macos-latest, py: "3.13" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.py }}
+
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+
+      - name: ruff
+        run: ruff check .
+
+      - name: pytest
+        run: pytest -q
+
+      - name: 体检必须能在干净机器上跑通（只读）
+        run: python -m magnet_ai.setup --json --no-catalog | python -c "import json,sys; d=json.load(sys.stdin); assert d['machine']['platform'], d"
+
+      - name: MCP 握手
+        run: |
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+            | magnet-ai-mcp | python -c "import json,sys; print(json.load(sys.stdin)['result']['serverInfo'])"
+
+      - name: build + metadata check
+        run: |
+          python -m build
+          twine check dist/*

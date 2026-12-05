@@ -55,19 +55,19 @@ off) so magnets are handed off over HTTP instead of `open magnet:` — it quits 
 patches only missing keys in `qBittorrent.conf` (backup: `.bak`), and reopens it. **Ask the user
 before running it** — it writes to /Applications. Everything else is user-scoped.
 
-Start it: `open /Applications/magnet.ai.app` (or `./radar`). Service is up when
+Start it: `open /Applications/magnet.ai.app` (or `magnet-ai`). Service is up when
 `curl -s -m 2 -o /dev/null http://127.0.0.1:8125/` returns 0.
 
 ## Hard rules
 
-- Do not print `~/.radar/config.json` (contains an API key if set).
-- Do not edit `~/.radar/machine.json` or `~/.radar/learned.json`.
+- Do not print `~/.magnet-ai/config.json` (contains an API key if set).
+- Do not edit `~/.magnet-ai/machine.json` or `~/.magnet-ai/learned.json`.
 - Do not promise the recommended versions are current; public sources carry old builds.
 - Do not click "next" through a GUI installer for the user; they still have to.
 
 ## Machine-readable state
 
-`~/.radar/machine.json` — fixed shape, the contract every module reads:
+`~/.magnet-ai/machine.json` — fixed shape, the contract every module reads:
 
 ```json
 {"platform":"mac","arch":"arm64","chip":"Apple M2","model":"Mac14,2","ram_gb":16,
@@ -91,7 +91,7 @@ From a checkout: `{"command": "python3", "args": ["/abs/path/magnet.ai/magnet_ai
 
 Tools: `search_resources(query, limit, cat)`, `add_to_downloader(magnet)`,
 `install_folder(path, label, apply)`, `machine_info()`. Prefer these over shelling out to
-the HTTP API; both write the same `~/.radar/` state.
+the HTTP API; both write the same `~/.magnet-ai/` state.
 
 ## Skill form
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Radar — personal resource radar: one input box, an agent behind it."""
+"""magnet.ai — 本机资源雷达：一个输入框，后面站着一个 agent。"""
 import json
 import os
 import re
@@ -13,12 +13,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import ai
 from . import detect
 from . import netdisk
+from . import paths
 from . import providers
 from . import rules
 from . import search
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.expanduser("~/.radar")
-DB = os.path.join(HERE, "data", "radar.db")
+DATA = paths.data_dir()
+DB = paths.db_path()
 DOWNLOADS = os.path.expanduser("~/Downloads")
 PORT = 8125
 CACHE_TTL = 6 * 3600
@@ -438,14 +439,14 @@ class H(BaseHTTPRequestHandler):
             with open(p, "rb") as f:
                 return self._send(200, f.read(), ctype)
         if u.path == "/api/essentials":
-            p = os.path.join(DATA, "essentials.json")
+            p = paths.essentials_path()
             try:
                 with open(p, "rb") as f:
                     return self._send(200, f.read())
             except OSError:
                 return self._send(200, json.dumps({"items": []}))
         if u.path == "/api/catalog":
-            p = os.path.join(DATA, "catalog.json")
+            p = paths.catalog_path()
             try:
                 with open(p, "rb") as f:
                     return self._send(200, f.read())

@@ -1,0 +1,67 @@
+name: publish
+
+# 发版只有一种方式：打 tag。
+#   git tag -a v0.5.0 -m "0.5.0" && git push --tags
+# 认证走 PyPI Trusted Publishing（OIDC），仓库里不放任何 token。
+#
+# 首次发布前要在 PyPI 后台「Publishing → Add a pending publisher」填：
+#   project name : magnet-ai
+#   owner/repo   : Kmrnn9888/magnet.ai
+#   workflow     : publish.yml
+#   environment  : pypi
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: tag 和 pyproject 里的版本必须一致
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: compare
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          declared = re.search(r'^version\s*=\s*"([^"]+)"',
+                               open("pyproject.toml", encoding="utf-8").read(), re.M).group(1)
+          tag = os.environ.get("GITHUB_REF_NAME", "")
+          print("pyproject:", declared, "tag:", tag)
+          if tag.startswith("v") and tag[1:] != declared:
+              sys.exit("tag %s != pyproject %s —— 先改版本再打 tag" % (tag, declared))
+          PY
+
+  build:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip build twine
+      - run: python -m build
+      - run: twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/magnet-ai
+    permissions:
+      id-token: write        # Trusted Publishing：短时凭证，无需 API token
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

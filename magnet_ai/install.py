@@ -18,18 +18,19 @@ import shutil
 import subprocess
 import time
 
+from . import paths
 from . import providers
 HERE = os.path.dirname(os.path.abspath(__file__))
-SAVE = os.path.expanduser("~/RadarReleases")
-DOWN = os.path.expanduser("~/Downloads")
-LEARNED = os.path.expanduser("~/.radar/learned.json")
-VENDOR = os.path.expanduser("~/.radar/vendor")
+SAVE = paths.save_dir()
+DOWN = paths.downloads()
+LEARNED = paths.learned_path()
+VENDOR = paths.vendor_dir()
 
 BAD_EXT = (".bin", ".dat", ".cab", ".dll", ".txt", ".nfo", ".url", ".jpg", ".png", ".ico",
            ".ds_store", ".sfv", ".md5", ".lnk")
 
 # Inno 装包（xatab 这类）自带 isskin.dll 皮肤，它依赖 VC6 的 MFC42.DLL。
-# 这些运行库不随仓库分发；放进 ~/.radar/vendor/ 就会自动补进瓶。
+# 这些运行库不随仓库分发；放进 <data>/vendor/ 就会自动补进瓶。
 LEGACY = ("mfc42.dll", "mfc42u.dll", "msvcp60.dll")
 
 TEXT_READ = (".txt", ".nfo", ".md", ".rtf", ".url", ".html", ".htm", ".log")
@@ -39,6 +40,38 @@ EXT_FOR = {"run_exe": (".exe",), "install_pkg": (".pkg",), "unzip": (".zip",),
            "iso": (".iso",), "mount_dmg": (".dmg",), "extract": (".exe",), "open": None}
 
 _WINE = None
+
+
+def safe_roots():
+    """Everywhere a step is allowed to touch. Nothing else gets executed."""
+    roots = [paths.downloads(), paths.save_dir(), paths.data_dir(),
+             os.path.expanduser("~/Applications")]
+    roots += ["/Applications", "/Volumes"]
+    return tuple(os.path.realpath(p) for p in roots if p)
+
+
+def inside(p, roots=None):
+    """True only if `p`, after resolving symlinks, really is under a safe root.
+
+    A string check is not enough: a symlink inside the release folder pointing
+    at /etc is a string-legal relative path and a real escape. This is the last
+    gate before anything is executed.
+    """
+    if not p:
+        return False
+    try:
+        rp = os.path.realpath(os.path.expanduser(p))
+    except OSError:
+        return False
+    for r in (roots if roots is not None else safe_roots()):
+        if rp == r or rp.startswith(r + os.sep):
+            return True
+    return False
+
+
+def allowed_here(path):
+    """Safe roots plus the release folder the user actually pointed us at."""
+    return tuple(safe_roots()) + (os.path.realpath(path),)
 
 
 def wine_layer(refresh=False):
@@ -84,18 +117,19 @@ def run_script(full, admin=False, timeout=1800):
     """跑发布包里的 .sh/.tool/无后缀补丁：先拷到可写目录，再 chmod +x 执行。"""
     if not os.path.exists(full):
         return False, "找不到 %s" % full
-    tmp = os.path.join(os.path.dirname(LEARNED), "tmp")
-    os.makedirs(tmp, exist_ok=True)
+    tmp = paths.tmp_dir(create=True)
     dst = os.path.join(tmp, os.path.basename(full))
     try:
         shutil.copy2(full, dst)
         os.chmod(dst, 0o755)
     except OSError as e:
         return False, "拷不出来（只读镜像？）：%s" % e
-    line = "cd %s && ./%s" % (shlex.quote(os.path.dirname(dst)), shlex.quote(os.path.basename(dst)))
     if admin:
+        line = "cd %s && ./%s" % (shlex.quote(os.path.dirname(dst)), shlex.quote(os.path.basename(dst)))
         return _admin(line, timeout=timeout)
-    rc, out = _run(["/bin/sh", "-c", line], timeout=timeout)
+    rc, out = _run([dst], timeout=timeout, cwd=os.path.dirname(dst))
+    if rc in (126, 127):  # 没有 shebang 的老补丁，退回 sh
+        rc, out = _run(["/bin/sh", dst], timeout=timeout, cwd=os.path.dirname(dst))
     return rc == 0, (out or "已执行")[-800:]
 
 
@@ -134,7 +168,7 @@ def find_release(label, extra=None):
     """在下载目录里找这个标题对应的发布文件夹（宽松匹配）。"""
     want = [t for t in _norm(label).split() if len(t) > 2]
     best = None
-    roots = [SAVE, DOWN] + ([extra] if extra else [])
+    roots = paths.release_roots() + ([extra] if extra else [])
     for root in roots:
         if not root or not os.path.isdir(root):
             continue
@@ -360,8 +394,9 @@ def _clean_steps(raw_steps, path, pr=None):
         else:
             if not rel or rel.startswith("/") or ".." in rel.split("/"):
                 continue  # 绝对路径跑的时候不存在；越界的不认
-            if not os.path.exists(os.path.join(path, rel)):
-                continue  # 编出来的路径
+            full = os.path.join(path, rel)
+            if not os.path.exists(full) or not inside(full, (os.path.realpath(path),)):
+                continue  # 编出来的路径，或者是条通向别处的符号链接
             want = EXT_FOR.get(t)
             if want and not rel.lower().endswith(want):
                 continue
@@ -501,13 +536,16 @@ def _find_in(vol, exts, depth=2):
 def _find_rel(vol, rel):
     """在镜像里按相对路径尾部找文件（镜像内的路径只有挂上才知道）。"""
     rel = rel.strip("/")
+    if rel.startswith("/") or ".." in rel.split("/"):
+        return []  # 镜像内也不接受越界路径
     hit = _find_in(vol, (os.path.basename(rel),), depth=4)
     good = [h for h in hit if h.endswith("/" + rel)]
     return good or hit
 
 
 def _attach(dmg):
-    rc, out = _run(["hdiutil", "attach", dmg, "-nobrowse", "-noverify"], timeout=240)
+    rc, out = _run(["hdiutil", "attach", dmg, "-nobrowse", "-readonly", "-noautoopen"],
+                   timeout=240)
     if rc != 0:
         return None, out[-400:]
     vol = None
@@ -520,9 +558,43 @@ def _attach(dmg):
     return vol, "已挂载 %s → %s" % (os.path.basename(dmg), vol)
 
 
-def run_step(step, bottle, path):
+def describe_step(step, bottle, path):
+    """这一*步*到底会跑哪条命令 —— 预演和日志都用它，不另写一份。"""
+    t = step.get("type")
+    rel = step.get("path") or ""
+    full = rel if rel.startswith("/") else os.path.join(path, rel)
+    table = {
+        "bottle": lambda: "建瓶 %s" % (step.get("name") or bottle),
+        "unzip": lambda: "unzip -o %s -d %s" % (full, path),
+        "iso": lambda: "hdiutil attach %s -nobrowse -readonly" % full,
+        "mount_dmg": lambda: "hdiutil attach %s -nobrowse -readonly，把里面 .app 拷到 ~/Applications、.pkg 交给 installer" % full,
+        "install_pkg": lambda: "installer -pkg %s -target /" % full,
+        "extract": lambda: "innoextract -d %s/extracted %s" % (os.path.dirname(full), full),
+        "run_exe": lambda: "%s %s" % (providers.wine_exe(wine_layer() or {}) or "wine", full),
+        "run_sh": lambda: "%s（拷到 <data>/tmp 后 chmod +x 执行）" % full,
+        "open": lambda: "open %s" % full,
+    }
+    fn = table.get(t)
+    return fn() if fn else "不支持的动作 %s" % t
+
+
+def pkg_signature(pkg):
+    """谁的签名？装之前得说出来 —— 没说出来的信任是假信任。"""
+    rc, out = _run(["pkgutil", "--check-signature", pkg], timeout=120)
+    text = (out or "").strip().splitlines()
+    if rc != 0 or not text:
+        return None, "验签取不到（%s）" % ((out or "").strip().splitlines() or ["pkgutil 没输出"])[-1][:80]
+    for line in text:
+        if "Developer ID Installer" in line or "Apple" in line:
+            return True, line.strip()
+    return False, "未签名 / 签名不受信任：%s" % text[-1].strip()[:80]
+
+
+def run_step(step, bottle, path, dry_run=False):
     """执行一步，返回 (ok, log)。只做白名单动作。"""
     t = step.get("type")
+    if dry_run:
+        return True, "（预演，未执行）" + describe_step(step, bottle, path)
     if t == "bottle":
         name = step.get("name") or bottle
         w = wine_layer(refresh=True)
@@ -594,7 +666,13 @@ def run_step(step, bottle, path):
         pkg = step["path"] if step["path"].startswith("/") else os.path.join(path, step["path"])
         if not os.path.exists(pkg):
             return False, "找不到 pkg：%s" % step["path"]
+        if not inside(pkg, allowed_here(path)):
+            return False, "拒绝安装：%s 不在允许的目录里（下载目录 / 挂载的镜像 / 这个发布文件夹）" % pkg
+        signed, who = pkg_signature(pkg)
+        if signed is False and os.environ.get("MAGNET_AI_REQUIRE_SIGNED_PKG") == "1":
+            return False, "拒绝安装：%s（设了 MAGNET_AI_REQUIRE_SIGNED_PKG=1）" % who
         rc, out = _run(["installer", "-pkg", pkg, "-target", "/"], timeout=1800)
+        out = "签名：%s\n%s" % (who, out)
         if rc == 0:
             return True, "已装：%s" % os.path.basename(pkg)
         if "root" in out.lower() or rc == 1:
@@ -607,7 +685,7 @@ def run_step(step, bottle, path):
             return False, "没找到要解包的安装器"
         tool, mode = innoextract()
         if not tool:
-            return False, "需要 innoextract：brew install innoextract（或把 innoextract.exe 放进 ~/.radar/vendor/）"
+            return False, "需要 innoextract：brew install innoextract（或把 innoextract.exe 放进 %s）" % VENDOR
         outdir = os.path.join(os.path.dirname(target), "extracted")
         os.makedirs(outdir, exist_ok=True)
         if mode == "wine":
@@ -645,6 +723,8 @@ def run_step(step, bottle, path):
         p = step["path"] if step["path"].startswith("/") else os.path.join(path, step["path"])
         if not os.path.exists(p):
             return False, "找不到：%s" % step["path"]
+        if not inside(p, allowed_here(path)):
+            return False, "拒绝打开：%s 不在允许的目录里" % p
         if p.endswith(".app"):
             dst = os.path.join(os.path.expanduser("~/Applications"), os.path.basename(p))
             if os.path.isdir(dst):
@@ -654,11 +734,11 @@ def run_step(step, bottle, path):
     return False, "不支持的动作 %s" % t
 
 
-def run_all(steps, bottle, path, on_step=None):
-    """自动装：按顺序跑，遇到失败就停（不猜着往下装）。"""
+def run_all(steps, bottle, path, on_step=None, dry_run=False):
+    """自动装：按顺序跑，遇到失败就停（不猜着往下装）。dry_run 只报命令不执行。"""
     logs = []
     for i, s in enumerate(steps):
-        ok, log = run_step(s, bottle, path)
+        ok, log = run_step(s, bottle, path, dry_run=dry_run)
         if s.get("type") == "bottle" and s.get("name"):
             bottle = s["name"]
         logs.append({"i": i, "type": s.get("type"), "path": s.get("path", ""),
@@ -670,4 +750,5 @@ def run_all(steps, bottle, path, on_step=None):
                 pass
         if not ok:
             break
-    return {"ok": all(x["ok"] for x in logs) and bool(logs), "bottle": bottle, "steps": logs}
+    return {"ok": all(x["ok"] for x in logs) and bool(logs), "bottle": bottle,
+            "dry_run": bool(dry_run), "steps": logs}

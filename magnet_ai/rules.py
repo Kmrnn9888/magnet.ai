@@ -1,4 +1,16 @@
-"""Hard rules. Anything that decides 'can this even run' belongs here, not in the LLM."""
+"""Hard rules. Anything that decides 'can this even run' belongs here, not in the LLM.
+
+Three lists, three meanings — keep them apart:
+
+  JAIL           can't work on this machine, or trips a kernel driver → "no"
+  GOOD           a quality marker worth showing on the card            → tag only
+  RELEASE_GROUP  who repacked it. A fact, not a recommendation          → tag only
+
+``judge()`` used to overwrite its own reasons: a release with a kernel
+anti-cheat *and* few seeds lost the anti-cheat note, and the size check could
+replace the reason the seed check had just written. Reasons now accumulate, and
+nothing softer can overwrite a verdict that already said "no".
+"""
 import re
 
 # jail = cannot work on this machine / hits a kernel driver
@@ -14,7 +26,7 @@ JAIL = [
     (r"crackfix|crack ?only|update ?only|仅破解|patch only", "仅补丁", "不含游戏本体"),
 ]
 
-# good tags worth showing on the card
+# quality markers worth showing on the card
 GOOD = [
     (r"remux", "REMUX", ""),
     (r"2160p|4k", "4K", ""),
@@ -27,29 +39,46 @@ GOOD = [
     (r"epub|pdf|mobi|azw3", "电子书", ""),
     (r"\bmac(os)?\b|dmg|pkg", "Mac 版", ""),
     (r"fitgirl|xatab|dodi|repack", "Repack", ""),
-    (r"cpy|codex|plaza|rune|razor1911", "破解组", ""),
 ]
+
+# who repacked it: a fact on the card, never a recommendation
+RELEASE_GROUP = [
+    (r"\bcpy\b", "CPY", ""),
+    (r"\bcodex\b", "CODEX", ""),
+    (r"\bplaza\b", "PLAZA", ""),
+    (r"\brune\b", "RUNE", ""),
+    (r"razor1911", "Razor1911", ""),
+    (r"fitgirl", "FitGirl", ""),
+    (r"xatab", "Xatab", ""),
+    (r"\bdodi\b", "DODI", ""),
+]
+
+SMALL = 200 * 1024 * 1024     # below this a "release" is usually a stub or a fake
+FEW_SEEDS = 3
+
+
+def _hit(name, table):
+    return [(label, why) for pat, label, why in table if re.search(pat, name)]
 
 
 def judge(rec):
     """Returns {'verdict': 'no'|'warn'|'ok', 'tags': [(label, why)], 'note': str}"""
     name = (rec.get("name") or "").lower()
-    tags, note, verdict = [], "", "ok"
-    for pat, label, why in JAIL:
-        if re.search(pat, name):
-            tags.append((label, why))
-            verdict = "no"
-            note = note or why
-    for pat, label, why in GOOD:
-        if re.search(pat, name):
-            tags.append((label, why))
-    if verdict == "ok":
-        if rec.get("seeds", 0) < 3:
-            verdict, note = "warn", "种子太少"
-        size = rec.get("size") or 0
-        if size and size < 200 * 1024 * 1024:
-            verdict, note = "warn", "体积异常小，可能是假种"
-    return {"verdict": verdict, "tags": tags, "note": note}
+
+    jailed = _hit(name, JAIL)
+    tags = jailed + _hit(name, GOOD) + _hit(name, RELEASE_GROUP)
+    if jailed:
+        return {"verdict": "no", "tags": tags,
+                "note": "；".join(dict.fromkeys(why for _, why in jailed if why))}
+
+    reasons, verdict = [], "ok"
+    if rec.get("seeds", 0) < FEW_SEEDS:
+        verdict, reasons = "warn", ["种子太少"]
+    size = rec.get("size") or 0
+    if size and size < SMALL:
+        verdict = "warn"
+        reasons.append("体积异常小，可能是假种")
+    return {"verdict": verdict, "tags": tags, "note": "；".join(reasons)}
 
 
 def annotate(rows):

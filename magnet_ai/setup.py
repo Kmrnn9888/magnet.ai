@@ -16,11 +16,12 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 
+from . import __version__
 from . import ai
 from . import detect
+from . import paths
 from . import providers
 
 # 能非交互回一句话的 CLI：(命令名, 模板, 说明)
@@ -44,8 +45,14 @@ EXTRA_BIN = [
 BREW = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
 
 
+_LOG = []
+_JSON = False
+
+
 def _say(msg):
-    print(msg, flush=True)
+    _LOG.append(str(msg))
+    if not _JSON:
+        print(msg, flush=True)
 
 
 def _which(name):
@@ -271,13 +278,19 @@ def main():
     ap.add_argument("--yes", action="store_true", help="不问，直接装下载器")
     ap.add_argument("--install-app", action="store_true",
                     help="打成 /Applications/magnet.ai.app（双击就开，不弹终端）")
+    ap.add_argument("--json", action="store_true",
+                    help="把体检结果打成 JSON（报 bug 时附上这个）")
     a = ap.parse_args()
+    global _JSON
+    _JSON = bool(a.json)
 
+    _say("magnet.ai %s" % __version__)
     _say("== 这台机器 ==")
-    m = detect.save()
+    # 不加 --apply 就一个字节都不写：体检必须是只读的
+    m = detect.save() if a.apply else detect.detect()
     from . import platforms
     _say("   " + platforms.machine_line(m))
-    _say("   已写入 %s" % detect.PATH)
+    _say("   %s %s" % ("已写入" if a.apply else "没写（体检模式）", detect.PATH))
 
     cfg = ai.load_cfg()
     _say("== 下载器 / AI / 推荐墙 ==")
@@ -309,9 +322,15 @@ def main():
 
     _say("")
     if a.apply:
-        _say("好了。下一步：open /Applications/magnet.ai.app  （或者 ./radar）")
+        _say("好了。下一步：open /Applications/magnet.ai.app  （或者 magnet-ai）")
     else:
         _say("这只是体检，什么都没改。确认之后跑：magnet-ai-setup --apply --install-app")
+
+    if _JSON:
+        print(json.dumps({"version": __version__, "applied": bool(a.apply),
+                          "machine": m, "data_dir": paths.data_dir(),
+                          "config": paths.config_path(),
+                          "log": _LOG}, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

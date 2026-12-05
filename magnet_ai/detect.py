@@ -12,8 +12,9 @@ import platform
 import subprocess
 import sys
 
+from . import paths
 from . import providers
-PATH = os.path.expanduser("~/.radar/machine.json")
+PATH = paths.machine_path()
 FIELDS = ("platform", "arch", "chip", "model", "ram_gb", "macos", "cores",
           "free_gb", "wine", "wines", "downloader", "downloaders")
 

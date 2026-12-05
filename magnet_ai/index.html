@@ -277,7 +277,7 @@ padding:5px 12px;font-size:11.5px;font-family:inherit;cursor:pointer}
   <div class="field"><label>Base URL</label><input id="base_url" type="text" placeholder="https://api.deepseek.com/v1"></div>
   <div class="field"><label>模型</label><input id="model" type="text" placeholder="deepseek-flash"></div>
   <div class="field"><label>API Key</label><input id="api_key" type="password" placeholder="留空不修改">
-    <div class="hint">只存在本机 ~/.radar/config.json（600）</div></div>
+    <div class="hint">只存在本机 ~/.magnet-ai/config.json（600）</div></div>
   <div class="row" style="margin-top:16px"><button id="save">保存</button>
     <button class="ghost" id="test">测试</button><button class="ghost" id="close">关闭</button></div>
   <div class="hint" id="testOut" style="margin-top:9px"></div>
@@ -285,7 +285,7 @@ padding:5px 12px;font-size:11.5px;font-family:inherit;cursor:pointer}
 
 <script>
 const $=s=>document.querySelector(s);
-const SID=(()=>{let v=localStorage.getItem('radar_sid');if(!v){v=Math.random().toString(36).slice(2,10);localStorage.setItem('radar_sid',v);}return v;})();
+const SID=(()=>{let v=localStorage.getItem('magnetai_sid')||localStorage.getItem('radar_sid');if(!v){v=Math.random().toString(36).slice(2,10);}localStorage.setItem('magnetai_sid',v);return v;})();
 let MODE='agent';
 const fmtGB=b=>b?(b/1e9).toFixed(1)+' GB':'体积未知';
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

@@ -14,15 +14,15 @@ import concurrent.futures
 import json
 import os
 import re
-import sys
 import time
 
 from . import ai
+from . import paths
 from . import rules
 from . import search
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.expanduser("~/.radar/catalog.json")
+OUT = paths.catalog_path()
 
 # label, 检索词。检索词带 mac 是因为直连源按英文名索引，带 mac 命中率更高。
 CATALOG = {
@@ -183,6 +183,7 @@ def build(cats=None, max_per_cat=6, quiet=False, cfg=None):
             if run != "no":
                 keep.append(it)
         payload["cats"][c] = keep
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=1)
     total = sum(len(v) for v in payload["cats"].values())

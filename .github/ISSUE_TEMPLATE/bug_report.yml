@@ -1,0 +1,55 @@
+name: Bug report
+description: 装不上、搜不到、跑不起来
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先跑一次体检，把输出贴上来。里面不含 API key，但会写清这台机器是什么。
+        命令：python3 -m magnet_ai.setup --json （或 magnet-ai-setup --json）
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 你说了什么、期望什么、实际什么。
+      placeholder: 我说「找个 Mac 版的 Affinity」，结果……
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: 体检输出
+      description: "magnet-ai-setup --json 的完整输出（会折叠，放心贴）。"
+      render: json
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 哪一块
+      options:
+        - 搜索（搜不到 / 结果不对）
+        - 下载器（递种子失败）
+        - 安装方案（步骤看不懂 / 跑不了）
+        - 安装执行（跑到一半失败）
+        - 页面 / 界面
+        - MCP / agent 调用
+        - 安装包本身（pipx / pip / .app）
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: "pip show magnet-ai 里的版本号。"
+
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志
+      description: "安装失败的贴 ~/.magnet-ai/logs/ 里对应的那份；服务起不来的贴 ~/.magnet-ai/server.log 最后 50 行。"
+      render: shell

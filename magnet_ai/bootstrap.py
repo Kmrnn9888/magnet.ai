@@ -2,7 +2,7 @@
 """第一次打开时，顺手把下载器装上并配好。
 
 用户装完 app 双击，看到的是网页。这一步在后台跑，进度写进
-~/.radar/bootstrap.json，页面轮询它显示一行字——不弹终端、不弹系统弹窗，
+<data>/bootstrap.json，页面轮询它显示一行字——不弹终端、不弹系统弹窗，
 除非找不到下载器、需要问一句「要不要装」。
 
     python3 -m magnet_ai.bootstrap            # 该问就问
@@ -17,9 +17,10 @@ import subprocess
 import sys
 import time
 
+from . import paths
 from . import providers
 
-STATE = os.path.expanduser("~/.radar/bootstrap.json")
+STATE = paths.bootstrap_path()
 QB_APP = "/Applications/qBittorrent.app"
 DONE = ("ready", "skipped")
 
@@ -93,9 +94,9 @@ def _install(log):
     except subprocess.SubprocessError:
         _save("failed", "装的时候超时了，点重试再来一次", log)
         return False
-    tail = [l for l in (r.stdout or "").splitlines() if l.strip()][-3:]
-    for l in tail:
-        _add(log, "  " + l)
+    tail = [line for line in (r.stdout or "").splitlines() if line.strip()][-3:]
+    for line in tail:
+        _add(log, "  " + line)
     if not os.path.isdir(QB_APP):
         _save("failed", "装完了但没找到 qBittorrent.app，点重试", log)
         return False
@@ -204,8 +205,8 @@ def main():
     agree = True if a.yes else (False if a.no else None)
     d = run(agree=agree, force=a.force)
     print(d.get("step") or d.get("state"))
-    for l in d.get("log", []):
-        print("  " + l)
+    for line in d.get("log", []):
+        print("  " + line)
 
 
 if __name__ == "__main__":

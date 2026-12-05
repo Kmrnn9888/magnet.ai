@@ -1,4 +1,4 @@
-"""Radar search layer: drive the indexer, dedupe, keep it honest.
+"""magnet.ai search layer: drive the indexer, dedupe, keep it honest.
 
 Two legs, and either one alone is enough to return something:
   engines   a qBittorrent-style plugin called as a CLI (config: sources.engines)

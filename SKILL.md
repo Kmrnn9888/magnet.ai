@@ -63,7 +63,7 @@ magnet-ai-setup
 magnet-ai-setup --apply --install-app
 ```
 
-会写 `~/.radar/config.json`、搜出 `catalog.json`，然后把整个东西打包成
+会写 `~/.magnet-ai/config.json`、搜出 `catalog.json`，然后把整个东西打包成
 `/Applications/magnet.ai.app`（写不进去就落 `~/Applications`）。想顺带验一下那个
 CLI 能不能回话，加 `--test-ai`。
 
@@ -93,9 +93,9 @@ open "/Applications/magnet.ai.app"
 ## 不要做的事
 
 - **没问过用户就 `--install-downloader`**：那是往他 `/Applications` 里装东西。
-- **没问过用户就 `--apply` / `--install-app`**：会改他的 `~/.radar/`、往
+- **没问过用户就 `--apply` / `--install-app`**：会改他的 `~/.magnet-ai/`、往
   `/Applications` 里装 app。
-- **打印 `~/.radar/config.json`**：里面有 API key。
+- **打印 `~/.magnet-ai/config.json`**：里面有 API key。
 - **改 `machine.json` / `learned.json`**：那是本机状态，改了就骗自己。
 - **承诺推荐墙里的版本是新的**：那些来自公开 BT 源，经常是好几年前的老版本。
   用户要最新版，就让他去官网。

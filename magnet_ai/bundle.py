@@ -14,16 +14,18 @@ import plistlib
 import shutil
 import subprocess
 
+from . import __version__
+from . import paths
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "magnet.ai"
 BUNDLE = NAME + ".app"
-VERSION = "0.5.0"
+VERSION = __version__
 PORT = 8125
 
 LAUNCH = """#!/bin/bash
 # magnet.ai 启动器：后台起服务，起来就退，不留终端窗口
 APP_DIR="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
-DATA="$HOME/.radar"
+DATA="${MAGNET_AI_HOME:-$HOME/.magnet-ai}"
 URL="http://127.0.0.1:%(port)d/"
 mkdir -p "$DATA"
 
@@ -51,7 +53,7 @@ while [ $i -lt 60 ]; do
   i=$((i+1)); /bin/sleep 0.5
 done
 
-alert "magnet.ai 没起来" "看 ~/.radar/server.log 里的最后几行。"
+alert "magnet.ai 没起来" "看 $DATA/server.log 里的最后几行。"
 exit 1
 """
 
@@ -80,7 +82,10 @@ def _dest(dest=None):
 
 
 def _icon(resources):
-    src = os.path.join(os.path.dirname(HERE), "assets", "icon.png")
+    # 仓库里有 assets/icon.png；pip 装的话包里没有，图标就跳过，app 结构照样完整
+    src = next((p for p in (os.path.join(HERE, "icon.png"),
+                            os.path.join(os.path.dirname(HERE), "assets", "icon.png"))
+                if os.path.isfile(p)), "")
     sips, iconutil = shutil.which("sips"), shutil.which("iconutil")
     if not (os.path.isfile(src) and sips and iconutil):
         return False
@@ -124,7 +129,7 @@ def build(dest=None):
         plistlib.dump(INFO, f)
 
     _icon(res)
-    os.makedirs(os.path.expanduser("~/.radar"), exist_ok=True)
+    paths.data_dir(create=True)
     return app
 
 

@@ -5,13 +5,13 @@ Registration (Claude Desktop / Cursor / 任何支持 MCP 的客户端):
 
     {
       "mcpServers": {
-        "magnet-ai": {"command": "python3", "args": ["/绝对路径/magnet.ai/mcp.py"]}
+        "magnet-ai": {"command": "magnet-ai-mcp"}
       }
     }
 
 Talk to it by hand:
 
-    printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python3 mcp.py
+    printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | magnet-ai-mcp
 """
 import json
 import os
@@ -82,6 +82,9 @@ TOOLS = [
                 "path": {"type": "string", "description": "文件夹的绝对路径"},
                 "label": {"type": "string", "description": "这东西叫什么，随便填", "default": ""},
                 "apply": {"type": "boolean", "description": "true 就真的执行", "default": False},
+                "dry_run": {"type": "boolean",
+                            "description": "apply=true 时只报命令不执行，默认 false",
+                            "default": False},
             },
             "required": ["path"],
         },
@@ -129,7 +132,7 @@ def tool_search(a):
             "leech": r.get("leech"),
             "magnet": r["magnet"],
             "runs_here": r.get("verdict"),
-            "why": (r.get("notes") or r.get("why") or ""),
+            "why": (r.get("note") or r.get("why") or ""),
         })
     if not out:
         return "没搜到。可以先检查这台机器的索引器（qBittorrent 搜索插件）或直接搜英文名。"
@@ -157,7 +160,8 @@ def tool_install(a):
                        for i, s in enumerate(pl.get("steps") or [])]}
     if not a.get("apply"):
         return brief
-    res = inst.run_all(pl.get("steps") or [], pl.get("bottle") or "Apps", path)
+    res = inst.run_all(pl.get("steps") or [], pl.get("bottle") or "Apps", path,
+                       dry_run=bool(a.get("dry_run")))
     brief["result"] = res
     return brief
 
