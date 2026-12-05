@@ -26,7 +26,12 @@ DEFAULT = {
         "judge_model": "",
         "cmd": "",
     },
-    "sources": {"engines": "", "netdisk": False},
+    "sources": {
+        "engines": "",
+        "netdisk": False,
+        "prowlarr": {"url": "", "api_key": ""},
+        "jackett": {"url": "", "api_key": ""},
+    },
     "wine": {"prefer": ""},
     "downloader": {"prefer": "", "cmd": "", "clipboard": True},
 }

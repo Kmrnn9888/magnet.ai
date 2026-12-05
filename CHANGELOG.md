@@ -24,6 +24,23 @@
   软件 20MB、音频 5MB、电子书 64KB，未知类型 8MB。此前统一 200MB 会把 2MB 的 epub、
   30MB 的 FLAC 误判成「体积异常小」。
 
+### 索引器
+
+- 新增 **Prowlarr / Jackett** 网关（`sources.prowlarr` / `sources.jackett`，填 url +
+  api_key 即用）。Prowlarr 走 `/api/v1/search`（JSON），Jackett 走 Torznab
+  （`/api/v2.0/indexers/all/results/torznab/api`，`xml.etree` 解析，仍零第三方依赖）。
+  结果规整成跟直连源一样的行，自动并进 `search`，一个挂掉只是少几条。
+
+### 安装
+
+- `find_release` 先认「规范化后完全一致」的文件夹，再按 token 覆盖率排；覆盖率不到
+  一半直接返回空——宁可不装，也不装错一个同名不同组的目录。
+
+### 文档
+
+- README「不联网也能用」改为「不把本地数据传出去」：搜索请求本来就会发往你配的索引器；
+  补上接 Prowlarr / Jackett 的配置示例。
+
 ### 状态目录
 
 - `tmp_dir` / `log_dir` / `usage_dir` 的 `create=True` 现在真的建出对应子目录，不再

@@ -7,7 +7,11 @@
     "api_key": "",
     "cmd": ""
   },
-  "sources": { "engines": "" },
+  "sources": {
+    "engines": "",
+    "prowlarr": { "url": "", "api_key": "" },
+    "jackett": { "url": "", "api_key": "" }
+  },
   "wine": { "prefer": "" },
   "downloader": { "prefer": "", "cmd": "", "clipboard": true }
 }

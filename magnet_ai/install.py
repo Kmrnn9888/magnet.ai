@@ -229,11 +229,16 @@ def innoextract():
 
 
 def find_release(label, extra=None):
-    """在下载目录里找这个标题对应的发布文件夹（宽松匹配）。"""
+    """在下载目录里找这个标题对应的发布文件夹。
+
+    先认「规范化之后一模一样」的文件夹（同名多版本里，这个最不容易错）；退而
+    求其次按 token 覆盖率排，覆盖率不到一半就不认——宁可不装，也不装错一个同名
+    不同组的目录。
+    """
     want = [t for t in _norm(label).split() if len(t) > 2]
-    best = None
-    roots = paths.release_roots() + ([extra] if extra else [])
-    for root in roots:
+    exact = _norm(label)
+    best = None            # (score, path)
+    for root in paths.release_roots() + ([extra] if extra else []):
         if not root or not os.path.isdir(root):
             continue
         try:
@@ -245,11 +250,13 @@ def find_release(label, extra=None):
             if not os.path.isdir(p):
                 continue
             hay = _norm(name)
+            if exact and hay == exact:
+                return p
             hit = sum(1 for t in want if t in hay)
             score = hit / max(1, len(want)) if want else 0
             if hit and (best is None or score > best[0]):
                 best = (score, p)
-    return best[1] if best else None
+    return best[1] if best and best[0] >= 0.5 else None
 
 
 def tree(path, depth=2):

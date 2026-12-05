@@ -228,3 +228,24 @@ def test_osa_str_escapes_quotes_and_backslashes():
 def test_osa_str_rejects_newlines():
     with pytest.raises(ValueError):
         inst._osa_str("a\nb")
+
+
+# ---- find_release: exact name wins, weak match is refused ----
+
+def test_find_release_prefers_the_exact_folder(tmp_path):
+    root = tmp_path / "dl"
+    root.mkdir()
+    (root / "Some.App.1.0.Extra").mkdir()
+    (root / "Some.App.1.0").mkdir()
+
+    got = inst.find_release("Some.App.1.0", extra=str(root))
+    assert got is not None
+    assert os.path.basename(got) == "Some.App.1.0"
+
+
+def test_find_release_refuses_a_weak_match(tmp_path):
+    root = tmp_path / "dl"
+    root.mkdir()
+    (root / "totally.different.thing").mkdir()
+
+    assert inst.find_release("Alpha Beta Gamma", extra=str(root)) is None

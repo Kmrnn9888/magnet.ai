@@ -57,10 +57,10 @@ def _run(term, cat, cfg=None, timeout=90):
     return rows
 
 
-def _extra(queries):
-    """直连源（TPB / torrents-csv / RarBg），失败就返回空。"""
+def _extra(queries, cfg=None):
+    """直连源（TPB / torrents-csv / RarBg）+ 已配置的网关，失败就返回空。"""
     try:
-        return sources.fetch([q for q in queries if q.strip()][:3])
+        return sources.fetch([q for q in queries if q.strip()][:3], cfg=cfg)
     except Exception:  # noqa: BLE001
         return []
 
@@ -89,7 +89,7 @@ def _one(queries, cat="all", limit=60, cfg=None):
     raw = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(queries) + 1) as ex:
         futs = [ex.submit(_run, q, cat, cfg) for q in queries]
-        extra = ex.submit(_extra, queries)
+        extra = ex.submit(_extra, queries, cfg)
         for f in futs:
             raw.extend(f.result())
         try:
