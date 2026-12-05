@@ -34,7 +34,7 @@ pipx install magnet-ai && pipx ensurepath && magnet-ai-setup --apply --install-a
 
 - **只给你这台机器能跑的。** 每条结果直接标出你这台的 CPU 架构 / 内存 / macOS 版本能不能跑，不用下完 20G 才发现装不了。
 - **下完不是结束。** 它打开那个文件夹，看清里面是 dmg、pkg、分卷还是只有补丁，写好步骤一步步装，装成功就把这套手法记住。
-- **不注册、不上云、不联网也能用。** 内置三个直连源；AI 关掉时按原词直搜、安装走本地规则，零第三方依赖。
+- **不注册、不上云、不把本地数据传出去。** 内置三个直连源；搜索请求只发往你配置的索引器 / 网关（Prowlarr、Jackett 或直连源），配置和下载内容都留在本机。AI 关掉时按原词直搜、安装走本地规则，零第三方依赖。
 
 一个跑在本机的资源雷达。中间一个输入框：说一句你要什么，它去你配的索引器里找，
 标出哪些在你这台机器上根本跑不了，按种子好坏排好，点一下交给下载器。下完之后，
@@ -143,9 +143,26 @@ gemini / opencode）自动认出来写进 `ai.cmd`——**它自己就是那个 
 | 要配的 | 不配会怎样 |
 |---|---|
 | **AI** | 搜索按原词直搜（中文名基本搜不到），安装按 dmg/pkg/zip/exe 的固定套路走。设置页填个 key，或者把 `ai.cmd` 指向本机一个带 terminal 的 CLI（claude / codex / 你自己的），就打开了 |
-| **索引器** | 只用内置的三个直连源（TPB / torrents-csv / RarBg）。有 qBittorrent 的话它自带的搜索插件会被自动发现 |
+| **索引器** | 只用内置的三个直连源（TPB / torrents-csv / RarBg）。接上本机的 **Prowlarr** 或 **Jackett**（`sources.prowlarr` / `sources.jackett` 填地址和 key）就多出几十个 tracker；有 qBittorrent 的话它自带的搜索插件也会被自动发现 |
 | **下载器** | 自动找 qBittorrent / Transmission / Motrix / Folx / Deluge / Vuze；一个都没有就把磁力复制到剪贴板。装 qBittorrent 与否、要不要开接口，装的时候会问你一次；开了之后递种子是后台请求，不弹窗、不抢焦点 |
 | **wine 层** | 自动找 CrossOver / Whisky / Homebrew wine。都没有就装不了 Windows 版软件，Mac 原生的一样能装 |
+
+**接 Prowlarr / Jackett（可选，多了几十个 tracker）**
+
+这两个都是本机聚合器，一个地址一个 key。填进 `~/.magnet-ai/config.json` 的
+`sources` 就会自动并进搜索，结果跟直连源一样规整（含做种数、体积、能不能跑）：
+
+```json
+{
+  "sources": {
+    "prowlarr": { "url": "http://127.0.0.1:9696", "api_key": "你的 key" },
+    "jackett":  { "url": "http://127.0.0.1:9117", "api_key": "你的 key" }
+  }
+}
+```
+
+Prowlarr 走 `/api/v1/search`（JSON），Jackett 走 Torznab（`/api/v2.0/indexers/all/results/torznab/api`）。
+一个挂掉只是少几条，不会拖垮整次搜索。
 
 ## 三个设计决定
 

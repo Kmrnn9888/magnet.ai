@@ -141,3 +141,111 @@ def test_heuristic_plan_prefers_dmg(release):
     steps = inst.heuristic_steps(pr)
     assert steps[0]["type"] == "mount_dmg"
     assert steps[0]["path"] == "SomeApp.dmg"
+
+
+# ---- the last gate before execution: re-check that the target didn't turn into
+#      a symlink after the plan was made (TOCTOU) ----
+
+def test_run_sh_refuses_a_symlink_that_escapes(release, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "evil.sh").write_text("#!/bin/sh\necho pwned\n", encoding="utf-8")
+    os.symlink(str(outside / "evil.sh"), os.path.join(release, "patch.sh"))
+
+    ok, log = inst.run_step({"type": "run_sh", "path": "patch.sh"}, "Apps", release)
+    assert not ok and "拒绝执行" in log
+
+
+def test_run_exe_refuses_a_symlink_that_escapes(release, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "evil.exe").write_bytes(b"MZ")
+    os.symlink(str(outside / "evil.exe"), os.path.join(release, "setup.exe"))
+
+    ok, log = inst.run_step({"type": "run_exe", "path": "setup.exe"}, "Apps", release)
+    assert not ok and "拒绝执行" in log
+
+
+# ---- confirmation gate for actions that run downloaded code ----
+
+def test_confirm_gate_refuses_without_a_confirmer(release, monkeypatch):
+    with open(os.path.join(release, "patch.sh"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\necho hi\n")
+    monkeypatch.setenv(inst.CONFIRM_RUN_ENV, "1")
+
+    ok, log = inst.run_step({"type": "run_sh", "path": "patch.sh"}, "Apps", release)
+    assert not ok and inst.CONFIRM_RUN_ENV in log
+
+
+def test_confirm_gate_runs_when_approved(release, monkeypatch):
+    with open(os.path.join(release, "patch.sh"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\necho ran-ok\n")
+    monkeypatch.setenv(inst.CONFIRM_RUN_ENV, "1")
+    seen = {}
+
+    def yes(kind, full, preview):
+        seen["kind"] = kind
+        seen["preview"] = preview
+        return True
+
+    ok, log = inst.run_step({"type": "run_sh", "path": "patch.sh"}, "Apps", release,
+                            confirmer=yes)
+    assert ok and "ran-ok" in log
+    assert seen["kind"] == "run_sh" and "echo ran-ok" in seen["preview"]
+
+
+def test_confirm_gate_refuses_when_denied(release, monkeypatch):
+    with open(os.path.join(release, "patch.sh"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\necho hi\n")
+    monkeypatch.setenv(inst.CONFIRM_RUN_ENV, "1")
+
+    ok, log = inst.run_step({"type": "run_sh", "path": "patch.sh"}, "Apps", release,
+                            confirmer=lambda *a: False)
+    assert not ok and "已拒绝" in log
+
+
+def test_gate_is_off_by_default(release, monkeypatch):
+    monkeypatch.delenv(inst.CONFIRM_RUN_ENV, raising=False)
+    with open(os.path.join(release, "patch.sh"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\necho hi\n")
+    ok, log = inst.run_step({"type": "run_sh", "path": "patch.sh"}, "Apps", release)
+    assert ok
+
+
+def test_script_preview_shows_the_head(release):
+    with open(os.path.join(release, "patch.sh"), "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\necho one\necho two\n")
+    p = inst.script_preview(os.path.join(release, "patch.sh"), limit=2)
+    assert p.splitlines()[0] == "#!/bin/sh"
+
+
+# ---- AppleScript quoting is not JSON quoting ----
+
+def test_osa_str_escapes_quotes_and_backslashes():
+    assert inst._osa_str('a"b\\c') == '"a\\"b\\\\c"'
+
+
+def test_osa_str_rejects_newlines():
+    with pytest.raises(ValueError):
+        inst._osa_str("a\nb")
+
+
+# ---- find_release: exact name wins, weak match is refused ----
+
+def test_find_release_prefers_the_exact_folder(tmp_path):
+    root = tmp_path / "dl"
+    root.mkdir()
+    (root / "Some.App.1.0.Extra").mkdir()
+    (root / "Some.App.1.0").mkdir()
+
+    got = inst.find_release("Some.App.1.0", extra=str(root))
+    assert got is not None
+    assert os.path.basename(got) == "Some.App.1.0"
+
+
+def test_find_release_refuses_a_weak_match(tmp_path):
+    root = tmp_path / "dl"
+    root.mkdir()
+    (root / "totally.different.thing").mkdir()
+
+    assert inst.find_release("Alpha Beta Gamma", extra=str(root)) is None

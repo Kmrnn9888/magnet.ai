@@ -6,7 +6,8 @@ These tests pin the semantics, not the wording:
   * seeds/size only ever soften to "warn"
   * release-group names are tagged as a fact, never as a quality mark
 """
-from magnet_ai.rules import GOOD, JAIL, RELEASE_GROUP, annotate, judge
+from magnet_ai.rules import (GOOD, JAIL, MIN_SIZE, RELEASE_GROUP, STUB, annotate,
+                             category, judge, size_floor)
 
 
 def test_clean_release_is_ok():
@@ -73,3 +74,50 @@ def test_annotate_mutates_in_place_and_returns_rows():
     out = annotate(rows)
     assert out is rows
     assert [r["verdict"] for r in rows] == ["no", "ok"]
+
+
+# ---- size floor is per category: a 2MB epub is fine, a 2MB "movie" is not ----
+
+def test_category_guesses_the_kind():
+    assert category("Some.Movie.1080p.BluRay") == "video"
+    assert category("Some.Book.epub") == "ebook"
+    assert category("Album.FLAC") == "audio"
+    assert category("Game-CODEX") == "game"
+    assert category("SomeApp.dmg") == "software"
+    assert category("mystery-thing") == "other"
+
+
+def test_size_floor_tracks_category():
+    assert size_floor("Movie.1080p") == MIN_SIZE["video"]
+    assert size_floor("Book.epub") == MIN_SIZE["ebook"]
+    assert size_floor("mystery-thing") == STUB
+
+
+def test_small_but_real_ebook_is_not_a_fake():
+    """The regression: a 2MB epub used to be flagged 「体积异常小」 by the 200MB floor."""
+    r = judge({"name": "Some.Novel.epub", "seeds": 50, "size": 2 * 1024 ** 2})
+    assert r["verdict"] == "ok"
+    assert "假种" not in r["note"]
+
+
+def test_small_but_real_audio_is_not_a_fake():
+    r = judge({"name": "Track.FLAC", "seeds": 50, "size": 30 * 1024 ** 2})
+    assert r["verdict"] == "ok"
+    assert "假种" not in r["note"]
+
+
+def test_a_stub_movie_still_warns():
+    r = judge({"name": "Movie.1080p", "seeds": 50, "size": 5 * 1024 ** 2})
+    assert r["verdict"] == "warn"
+    assert "假种" in r["note"]
+
+
+def test_a_stub_game_still_warns():
+    r = judge({"name": "Game-CODEX", "seeds": 50, "size": 20 * 1024 ** 2})
+    assert r["verdict"] == "warn"
+    assert "假种" in r["note"]
+
+
+def test_unknown_kind_uses_the_global_floor():
+    assert judge({"name": "mystery-thing", "seeds": 50, "size": STUB - 1})["verdict"] == "warn"
+    assert judge({"name": "mystery-thing", "seeds": 50, "size": STUB})["verdict"] == "ok"

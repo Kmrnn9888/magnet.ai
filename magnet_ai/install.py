@@ -103,20 +103,84 @@ def _run(cmd, timeout=600, cwd=None, env=None):
     return r.returncode, (r.stdout or "") + (r.stderr or "")
 
 
+def _osa_str(s):
+    """AppleScript 字符串字面量 —— 跟 JSON 不是一回事。
+
+    反斜杠和双引号各自要单独转义；换行在 AppleScript 字符串里没有转义写法，
+    直接拒绝，省得拼出一段谁也看不懂、也校验不了的 shell。
+    """
+    if "\n" in s or "\r" in s:
+        raise ValueError("路径里含换行，拒绝为它起管理员 shell")
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _admin(cmd, timeout=1800):
     """需要 root 的安装（pkg 到 /）走系统密码框，用户就在机器前面。"""
     line = cmd if isinstance(cmd, str) else " ".join(shlex.quote(c) for c in cmd)
-    script = "do shell script %s with administrator privileges" % json.dumps(line)
+    try:
+        script = "do shell script %s with administrator privileges" % _osa_str(line)
+    except ValueError as e:
+        return False, str(e)
     rc, out = _run(["osascript", "-e", script], timeout=timeout)
     if rc != 0 and "User canceled" in out:
         return False, "已取消（没给管理员密码）"
     return rc == 0, out
 
 
-def run_script(full, admin=False, timeout=1800):
-    """跑发布包里的 .sh/.tool/无后缀补丁：先拷到可写目录，再 chmod +x 执行。"""
+CONFIRM_RUN_ENV = "MAGNET_AI_REQUIRE_CONFIRM_RUN"
+DANGEROUS = ("run_sh", "run_exe")     # 这两个会真的执行下载来的代码
+
+
+def script_preview(full, limit=40):
+    """前 N 行给人在执行前看一眼。读不到就照实说，不假装。"""
+    try:
+        with open(full, encoding="utf-8", errors="replace") as f:
+            out = []
+            for i, line in enumerate(f):
+                if i >= limit:
+                    out.append("…（还有更多，未显示）")
+                    break
+                out.append(line.rstrip("\n"))
+            return "\n".join(out)
+    except OSError as e:
+        return "（读不出脚本内容：%s）" % e
+
+
+def _needs_confirm(t):
+    return t in DANGEROUS and os.environ.get(CONFIRM_RUN_ENV) == "1"
+
+
+def _confirm(t, full, confirmer=None):
+    """执行下载来代码的那两个动作要过闸。返回 (ok, note)。
+
+    默认（没设环境变量）行为不变；设了 MAGNET_AI_REQUIRE_CONFIRM_RUN=1 时，
+    没有 confirmer 就拒绝，有 confirmer 就把脚本内容交给人看过再定。
+    """
+    if not _needs_confirm(t):
+        return True, ""
+    if confirmer is None:
+        return False, ("已拒绝：%s 会执行下载来的代码（设了 %s=1）。"
+                       "先看内容再批准，或去掉该环境变量。"
+                       % (os.path.basename(full) or t, CONFIRM_RUN_ENV))
+    preview = script_preview(full) if t == "run_sh" else ""
+    try:
+        approved = bool(confirmer(t, full, preview))
+    except Exception as e:  # noqa: BLE001
+        return False, "确认出错：%s" % e
+    return approved, ("用户已确认" if approved else
+                      "已拒绝：用户选择不执行 %s" % (os.path.basename(full) or t))
+
+
+def run_script(full, admin=False, timeout=1800, allowed=None):
+    """跑发布包里的 .sh/.tool/无后缀补丁：先拷到可写目录，再 chmod +x 执行。
+
+    `allowed` 是允许的根目录；不传就只认 safe_roots（下载目录 / 镜像 / 数据目录），
+    这样即使执行前脚本被换成指向别处的符号链接，也会被挡下。
+    """
     if not os.path.exists(full):
         return False, "找不到 %s" % full
+    if not inside(full, allowed):
+        return False, "拒绝执行：%s 不在允许的目录里（可能是符号链接逃逸）" % full
     tmp = paths.tmp_dir(create=True)
     dst = os.path.join(tmp, os.path.basename(full))
     try:
@@ -165,11 +229,16 @@ def innoextract():
 
 
 def find_release(label, extra=None):
-    """在下载目录里找这个标题对应的发布文件夹（宽松匹配）。"""
+    """在下载目录里找这个标题对应的发布文件夹。
+
+    先认「规范化之后一模一样」的文件夹（同名多版本里，这个最不容易错）；退而
+    求其次按 token 覆盖率排，覆盖率不到一半就不认——宁可不装，也不装错一个同名
+    不同组的目录。
+    """
     want = [t for t in _norm(label).split() if len(t) > 2]
-    best = None
-    roots = paths.release_roots() + ([extra] if extra else [])
-    for root in roots:
+    exact = _norm(label)
+    best = None            # (score, path)
+    for root in paths.release_roots() + ([extra] if extra else []):
         if not root or not os.path.isdir(root):
             continue
         try:
@@ -181,11 +250,13 @@ def find_release(label, extra=None):
             if not os.path.isdir(p):
                 continue
             hay = _norm(name)
+            if exact and hay == exact:
+                return p
             hit = sum(1 for t in want if t in hay)
             score = hit / max(1, len(want)) if want else 0
             if hit and (best is None or score > best[0]):
                 best = (score, p)
-    return best[1] if best else None
+    return best[1] if best and best[0] >= 0.5 else None
 
 
 def tree(path, depth=2):
@@ -571,7 +642,8 @@ def describe_step(step, bottle, path):
         "install_pkg": lambda: "installer -pkg %s -target /" % full,
         "extract": lambda: "innoextract -d %s/extracted %s" % (os.path.dirname(full), full),
         "run_exe": lambda: "%s %s" % (providers.wine_exe(wine_layer() or {}) or "wine", full),
-        "run_sh": lambda: "%s（拷到 <data>/tmp 后 chmod +x 执行）" % full,
+        "run_sh": lambda: ("%s（拷到 <data>/tmp 后 chmod +x 执行）%s"
+                           % (full, ("\n" + script_preview(full)) if os.path.exists(full) else "")),
         "open": lambda: "open %s" % full,
     }
     fn = table.get(t)
@@ -590,7 +662,7 @@ def pkg_signature(pkg):
     return False, "未签名 / 签名不受信任：%s" % text[-1].strip()[:80]
 
 
-def run_step(step, bottle, path, dry_run=False):
+def run_step(step, bottle, path, dry_run=False, confirmer=None):
     """执行一步，返回 (ok, log)。只做白名单动作。"""
     t = step.get("type")
     if dry_run:
@@ -703,6 +775,11 @@ def run_step(step, bottle, path, dry_run=False):
         exe = os.path.join(path, step["path"])
         if not os.path.exists(exe):
             return False, "文件不存在：%s" % step["path"]
+        if not inside(exe, allowed_here(path)):
+            return False, "拒绝执行：%s 不在允许的目录里（可能是符号链接逃逸）" % step["path"]
+        ok, note = _confirm("run_exe", exe, confirmer)
+        if not ok:
+            return False, note
         w = wine_layer()
         wine = providers.wine_exe(w or {})
         if not wine:
@@ -718,7 +795,13 @@ def run_step(step, bottle, path, dry_run=False):
         # GUI 安装器正常退出码经常是 0 也可能被 wine 报错，只要窗口跑过就算过
         return (rc == 0 or "wine:" not in out), out or "已启动 %s" % os.path.basename(exe)
     if t == "run_sh":
-        return run_script(os.path.join(path, step["path"]), admin=bool(step.get("admin")))
+        full = os.path.join(path, step["path"])
+        if not inside(full, allowed_here(path)):
+            return False, "拒绝执行：%s 不在允许的目录里（可能是符号链接逃逸）" % step["path"]
+        ok, note = _confirm("run_sh", full, confirmer)
+        if not ok:
+            return False, note
+        return run_script(full, admin=bool(step.get("admin")), allowed=allowed_here(path))
     if t == "open":
         p = step["path"] if step["path"].startswith("/") else os.path.join(path, step["path"])
         if not os.path.exists(p):
@@ -734,11 +817,14 @@ def run_step(step, bottle, path, dry_run=False):
     return False, "不支持的动作 %s" % t
 
 
-def run_all(steps, bottle, path, on_step=None, dry_run=False):
+def run_all(steps, bottle, path, on_step=None, dry_run=False, confirmer=None):
     """自动装：按顺序跑，遇到失败就停（不猜着往下装）。dry_run 只报命令不执行。"""
     logs = []
     for i, s in enumerate(steps):
-        ok, log = run_step(s, bottle, path, dry_run=dry_run)
+        kw = {"dry_run": dry_run}
+        if confirmer is not None:
+            kw["confirmer"] = confirmer
+        ok, log = run_step(s, bottle, path, **kw)
         if s.get("type") == "bottle" and s.get("name"):
             bottle = s["name"]
         logs.append({"i": i, "type": s.get("type"), "path": s.get("path", ""),
