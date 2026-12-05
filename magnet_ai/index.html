@@ -547,6 +547,7 @@ async function ask(text){
         }
         if(ev.stage==='done'){
           st(3).classList.replace('on','done'); const p=ev.payload;
+          if(p.kind!=='chat') st(3).querySelector('.k').textContent='· '+((p.rows||[]).length)+' 条';
           if(p.kind==='chat') out.insertAdjacentHTML('beforeend',`<div class="reply">${md(p.text)}</div>`);
           else{
             if(p.note) out.insertAdjacentHTML('beforeend',`<div id="note"><b>结论</b>${esc(p.note)}</div>`);

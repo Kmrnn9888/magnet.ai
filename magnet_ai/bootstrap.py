@@ -105,7 +105,7 @@ def _install(log):
 
 def _ensure_conf(log):
     """全新装完还没有配置文件——先开一次让它生成，再关掉。"""
-    conf = providers.QB_CONF
+    conf = providers.qb_conf_path()
     if os.path.isfile(conf):
         return True
     _add(log, "先开一次让它生成配置")
@@ -115,6 +115,8 @@ def _ensure_conf(log):
         if os.path.isfile(conf):
             break
     else:
+        # 没等到就别把用户的应用留在前台干等
+        _osascript('quit app "qBittorrent"')
         return False
     _osascript('quit app "qBittorrent"')
     time.sleep(2)
@@ -129,13 +131,13 @@ def configure(log, port=providers.QB_PORT):
         _add(log, "接口已经通了（127.0.0.1:%d）" % port)
         return True
     if not _ensure_conf(log):
-        _save("failed", "找不到 qBittorrent 的配置文件，点重试", log)
+        _save("failed", "qBittorrent 还没生成配置：从启动台打开它一次，再点重试", log)
         return False
     _add(log, "退出 qBittorrent，改配置")
     _osascript('quit app "qBittorrent"')
     time.sleep(2)
     try:
-        changed = setup_mod._patch_conf(providers.QB_CONF, setup_mod.QB_WANT)
+        changed = setup_mod._patch_conf(providers.qb_conf_path(), setup_mod.QB_WANT)
     except OSError as e:
         _save("failed", "配置写不进去：%s" % e, log)
         return False
@@ -150,8 +152,23 @@ def configure(log, port=providers.QB_PORT):
                 "~/Library/Application Support/qBittorrent/nova3/engines"), "jackettless.py")
             _add(log, "搜索插件：%s" % ("在" if os.path.isfile(eng) else "没有，只用内置三个源"))
             return True
+    # 配置对、进程也起来了，接口却始终不通：先看这个构建是不是根本没有 WebUI。
+    # 精简重打包的 qBittorrent 会剥掉 Contents/Resources/webui，那种构建改一万次配置
+    # 也起不来 —— 这时候让用户「点重试」是骗人，应该直接说清楚并回落到弹窗递种子。
+    if not providers.qb_webui_shipped():
+        _add(log, "这个 qBittorrent 没有 Web 界面（构建里没有 Resources/webui）")
+        _add(log, "加入下载会改成弹窗方式递给它：会弹一次确认框，多点一下")
+        _save("ready", _ready_step(), log)
+        return True
     _save("failed", "配置改完了但接口没起来，点重试", log)
     return False
+
+
+def _ready_step():
+    """「就绪」这句要说实话：有的 qBittorrent 构建没有 WebUI，那就得弹窗递种子。"""
+    if providers.qb_ready():
+        return "qBittorrent 已就绪，点「加入下载」就自动收种子"
+    return "qBittorrent 能收了，但它这个构建没有 Web 界面：加入下载会弹一次确认框"
 
 
 def run(agree=None, force=False):
@@ -170,7 +187,7 @@ def run(agree=None, force=False):
         _add(log, "已经装了：%s" % name)
         if rows[0].get("id") == "qbittorrent":
             if configure(log):
-                return _save("ready", "qBittorrent 已就绪，点「加入下载」就自动收种子", log)
+                return _save("ready", _ready_step(), log)
             return load()
         return _save("ready", "%s 可用，不用动" % name, log)
 
@@ -188,7 +205,7 @@ def run(agree=None, force=False):
     _save("running", "装好了，开始配置", log)
     if not configure(log):
         return load()
-    return _save("ready", "qBittorrent 装好配好了，点「加入下载」就自动收种子", log)
+    return _save("ready", _ready_step(), log)
 
 
 def main():

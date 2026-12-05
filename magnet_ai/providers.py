@@ -88,10 +88,34 @@ def pick_downloader(cfg=None):
 # ------------------------------------------------------- qBittorrent WebUI 通道
 # 为什么不用 `open magnet:`：那会给 qB 抢焦点、弹「添加种子」窗口、还要手点确定。
 # 打开它的局域网接口之后，递种子变成一次本机 HTTP 请求，安静、可重复、能报错。
-QB_CONF = os.path.expanduser(
-    "~/Library/Application Support/qBittorrent/qBittorrent/config/qBittorrent.conf")
+#
+# 配置文件在哪，各平台不一样，别写死一个：
+#   macOS    ~/Library/Application Support/qBittorrent/qBittorrent.conf
+#   遗留/打包 ~/Library/Application Support/qBittorrent/qBittorrent/config/qBittorrent.conf
+#   Linux    ~/.config/qBittorrent/qBittorrent.conf
+# 以前这里只写了第二种（多一层 qBittorrent/），于是 macOS 上永远「找不到配置文件」，
+# 用户点一百次重试也没用 —— 文件一直在隔壁。
+QB_CONF_CANDIDATES = (
+    "~/Library/Application Support/qBittorrent/qBittorrent.conf",
+    "~/Library/Application Support/qBittorrent/qBittorrent/config/qBittorrent.conf",
+    "~/.config/qBittorrent/qBittorrent.conf",
+    "~/.local/share/qBittorrent/qBittorrent.conf",
+)
 QB_API = "http://127.0.0.1:%d/api/v2"
 QB_PORT = 8080
+
+
+def qb_conf_path():
+    """第一个真实存在的配置；一个都没有时返回 macOS 的规范位置（用来判断「还没生成」）。"""
+    paths = [os.path.expanduser(p) for p in QB_CONF_CANDIDATES]
+    for p in paths:
+        if os.path.isfile(p):
+            return p
+    return paths[0]
+
+
+# 仅为兼容旧引用保留；内部一律走 qb_conf_path()
+QB_CONF = os.path.expanduser(QB_CONF_CANDIDATES[0])
 
 
 def qb_ready(port=QB_PORT, timeout=2):
@@ -101,6 +125,19 @@ def qb_ready(port=QB_PORT, timeout=2):
             return r.read().decode().strip().strip('"') or "?"
     except (OSError, urllib.error.URLError, ValueError):
         return None
+
+
+def qb_webui_shipped():
+    """这个 qBittorrent 到底带不带 WebUI。
+
+    精简/重打包的构建会把 Contents/Resources/webui 整块删掉，那种构建不管怎么改配置都
+    起不来 WebUI —— 对着它显示「点重试」是骗人。带不动就老老实实回落到 `open magnet:`
+    弹窗递种子，这条路任何构建都能走。
+    """
+    app = app_by_name("qBittorrent.app")
+    if not app:
+        return False
+    return os.path.isdir(os.path.join(app, "Contents", "Resources", "webui"))
 
 
 def _multipart(fields):

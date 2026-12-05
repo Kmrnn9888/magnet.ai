@@ -202,7 +202,7 @@ def step_qb(apply):
         _say("qBittorrent：--configure-qbittorrent 会打开它的局域网接口（见 README）")
         return False
 
-    conf = providers.QB_CONF
+    conf = providers.qb_conf_path()
     if not os.path.isfile(conf):
         _say("qBittorrent：还没生成配置（先手动启动它一次，关掉，再跑这条）")
         return False
