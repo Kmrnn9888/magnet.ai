@@ -1,10 +1,40 @@
 # magnet.ai
 
+<p align="center">
+  <img src="assets/icon.png" width="88" alt="magnet.ai">
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/magnet-ai/"><img alt="PyPI" src="https://img.shields.io/pypi/v/magnet-ai?label=PyPI&color=2b6cb0"></a>
+  <a href="https://pypi.org/project/magnet-ai/"><img alt="downloads" src="https://img.shields.io/pypi/dm/magnet-ai?color=2f855a"></a>
+  <img alt="macOS 12+" src="https://img.shields.io/badge/macOS-12%2B-000000">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-2f855a"></a>
+</p>
+
+<h3 align="center">一句话进，一个磁力出。下完之后它自己进文件夹，把东西一步步装好。</h3>
+
+<p align="center"><a href="README.en.md">English</a> · <b>中文</b></p>
+
+```bash
+pipx install magnet-ai && pipx ensurepath && magnet-ai-setup --apply --install-app
+```
+
+> **不想碰终端？把仓库丢给你的 agent，让它自己装。** 复制这一句：
+> `读 https://github.com/Kmrnn9888/magnet.ai 里的 AGENTS.md，把它装好并跑起来
+> （非交互环境 --install-app 要带 --no-downloader），装完把 127.0.0.1:8125 这个地址给我。`
+
 > **BT / magnet search + AI installer for macOS.** Say what you want in one line; it
 > searches the indexers you have, drops the releases your machine can't run, ranks by
 > seeders and your actual hardware, and hands you one magnet. Once downloaded, it opens
 > the folder, reads what's inside, and installs it step by step. macOS only, zero
 > dependencies, no account.
+
+它跟「直接开个 BT 站搜一下」的区别就三条：
+
+- **只给你这台机器能跑的。** 每条结果直接标出你这台的 CPU 架构 / 内存 / macOS 版本能不能跑，不用下完 20G 才发现装不了。
+- **下完不是结束。** 它打开那个文件夹，看清里面是 dmg、pkg、分卷还是只有补丁，写好步骤一步步装，装成功就把这套手法记住。
+- **不注册、不上云、不联网也能用。** 内置三个直连源；AI 关掉时按原词直搜、安装走本地规则，零第三方依赖。
 
 一个跑在本机的资源雷达。中间一个输入框：说一句你要什么，它去你配的索引器里找，
 标出哪些在你这台机器上根本跑不了，按种子好坏排好，点一下交给下载器。下完之后，
@@ -29,7 +59,17 @@
 
 ## 跑起来
 
-**从仓库跑（现在唯一验证过的路）**
+**pipx（推荐，从 PyPI 装）**
+
+```bash
+pipx install magnet-ai
+magnet-ai-setup --apply --install-app
+```
+
+没装 pipx 就先 `brew install pipx && pipx ensurepath`（或者
+`python3 -m pip install --user pipx`）。
+
+**从仓库跑（改代码、或者想要 app 带自定义图标时）**
 
 ```bash
 git clone https://github.com/Kmrnn9888/magnet.ai && cd magnet.ai
@@ -54,18 +94,16 @@ magnet-ai-setup --configure-qbittorrent --apply
 `.bak`、再打开）。要重来一遍就加 `--yes`。要 macOS 12+ / Python 3.9（系统自带就够），
 零第三方依赖。
 
-**pipx / pip（PyPI 包还没发上去，现在这条会失败 —— 见下面的状态）**
+**editable 安装（开发用）**
 
 ```bash
-# pipx install magnet-ai        ← 包目前不在 PyPI 上，先别跑
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e .                # 想用命令行的四个入口就装成 editable
+pip install -e ".[dev]"          # 四个命令入口 + 测试依赖
 magnet-ai-setup --apply --install-app
 ```
 
-> **状态**：`magnet-ai` 这个包还没发布到 PyPI（发布流水线已经在
-> `.github/workflows/publish.yml` 里，等 PyPI 侧配好 trusted publisher、打个 tag
-> 就发）。在那之前只有「从仓库跑」这条路是通的，README 里不会再给一条跑不通的命令。
+> **状态**：`magnet-ai` 0.6.0 已经在 PyPI 上（`pipx install magnet-ai` 可用）。
+> 之后的版本走 `.github/workflows/publish.yml`（tag 触发 + trusted publisher）。
 
 要 macOS 12+ / Python 3.9（系统自带就够），零第三方依赖。仓库里直接跑还可以用
 `./radar`（等价于 `python3 -m magnet_ai.server`）。

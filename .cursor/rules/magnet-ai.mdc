@@ -1,0 +1,15 @@
+---
+description: magnet.ai — how to install and drive this macOS repo
+alwaysApply: false
+---
+
+This repo is `magnet.ai`: a local panel on 127.0.0.1:8125 (macOS, Python 3.9+, zero deps).
+Read `AGENTS.md` for the complete runbook.
+
+- Install: `pipx install magnet-ai` (fallback: clone + `python3 -m magnet_ai.setup`)
+- Probe only: `magnet-ai-setup --json --no-catalog`
+- Install for real: `magnet-ai-setup --apply --install-app --no-downloader`
+- Verify: `curl -s -o /dev/null http://127.0.0.1:8125/` returns 0
+
+Never omit `--no-downloader` in a non-interactive run (it opens an osascript modal).
+Never print `~/.magnet-ai/config.json` (may contain an API key).

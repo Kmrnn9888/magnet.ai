@@ -19,8 +19,17 @@
 ## Install
 
     pipx install magnet-ai
-    magnet-ai-setup                                  # probe only, writes nothing
-    magnet-ai-setup --apply --install-app            # configure + build /Applications/magnet.ai.app
+    magnet-ai-setup --json --no-catalog              # probe only, writes nothing
+    magnet-ai-setup --apply --install-app --no-downloader   # configure + /Applications/magnet.ai.app
+    open /Applications/magnet.ai.app
+
+Service is up when `curl -s -o /dev/null http://127.0.0.1:8125/` returns 0.
+No pipx? `git clone https://github.com/Kmrnn9888/magnet.ai && cd magnet.ai` and replace
+`magnet-ai-setup` with `python3 -m magnet_ai.setup`.
+
+`--no-downloader` is mandatory for non-interactive runs: without it, bootstrap pops an
+`osascript` modal asking to install qBittorrent and the command hangs. Wire a downloader
+as a separate, consented step: `magnet-ai-setup --configure-qbittorrent --apply`.
 
 MCP (stdio): {"command": "magnet-ai-mcp"}
 
