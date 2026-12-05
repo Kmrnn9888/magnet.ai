@@ -8,6 +8,7 @@ Nothing here decides "which is best". That is a rule's job (see platforms.py
 and install.py). This module only answers "what is here".
 """
 import os
+import re
 import shutil
 import subprocess
 import urllib.error
@@ -118,26 +119,74 @@ def qb_conf_path():
 QB_CONF = os.path.expanduser(QB_CONF_CANDIDATES[0])
 
 
-def qb_ready(port=QB_PORT, timeout=2):
-    """WebUI 通不通。通了返回版本号，没通返回 None。"""
-    try:
-        with urllib.request.urlopen(QB_API % port + "/app/version", timeout=timeout) as r:
-            return r.read().decode().strip().strip('"') or "?"
-    except (OSError, urllib.error.URLError, ValueError):
-        return None
+def qb_log_path():
+    return os.path.expanduser("~/Library/Application Support/qBittorrent/logs/qbittorrent.log")
 
 
-def qb_webui_shipped():
-    """这个 qBittorrent 到底带不带 WebUI。
+def qb_webui_port_from_log():
+    """端口别猜，问它的日志。
 
-    精简/重打包的构建会把 Contents/Resources/webui 整块删掉，那种构建不管怎么改配置都
-    起不来 WebUI —— 对着它显示「点重试」是骗人。带不动就老老实实回落到 `open magnet:`
-    弹窗递种子，这条路任何构建都能走。
+    qB 自己会写 `WebUI: Now listening on IP: *, port: 8081`。端口不一定等于配置里那个：
+    默认端口被占的时候它会自己换一个，而改动只落在日志里。所以「配置写了 8080」证明不了
+    什么，只有这一行是真的。
     """
-    app = app_by_name("qBittorrent.app")
-    if not app:
-        return False
-    return os.path.isdir(os.path.join(app, "Contents", "Resources", "webui"))
+    for path in (qb_log_path(), qb_log_path() + ".bak1"):
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - 200_000))
+                txt = f.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        hit = None
+        for hit in re.finditer(r"WebUI: Now listening on IP: [^,]*, port: (\d+)", txt):
+            pass
+        if hit:
+            return int(hit.group(1))
+    return None
+
+
+def qb_live_port():
+    """现在真正在听的那个端口；没探到返回 None。"""
+    return _QB_LIVE.get("port")
+
+
+_QB_LIVE = {}
+
+
+def qb_ready(port=None, timeout=2):
+    """WebUI 通不通。通了返回版本号（并记住端口），没通返回 None。
+
+    不传 port 时按「日志里说的 → 8080 → 8081」依次试。
+    """
+    tried = set()
+    for p in ([port] if port else [qb_webui_port_from_log(), QB_PORT, 8081]):
+        if not p or p in tried:
+            continue
+        tried.add(p)
+        try:
+            with urllib.request.urlopen(QB_API % p + "/app/version", timeout=timeout) as r:
+                ver = r.read().decode().strip().strip('"') or "?"
+                _QB_LIVE["port"] = p
+                return ver
+        except (OSError, urllib.error.URLError, ValueError):
+            continue
+    _QB_LIVE.pop("port", None)
+    return None
+
+
+def qb_webui_enabled_in_log():
+    """它的日志里有没有 WebUI 启动过的痕迹（用来区分「没开」和「开了但连不上」）。"""
+    for path in (qb_log_path(),):
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - 200_000))
+                txt = f.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        return "WebUI: Now listening on IP" in txt
+    return False
 
 
 def _multipart(fields):
@@ -150,8 +199,12 @@ def _multipart(fields):
     return body, "multipart/form-data; boundary=%s" % boundary
 
 
-def qb_add(magnet, port=QB_PORT, timeout=15):
-    """把磁力丢给 qB。返回 (ok, log)。"""
+def qb_add(magnet, port=None, timeout=15):
+    """把磁力丢给 qB。返回 (ok, log)。
+
+    端口不传就用刚才探测到的那个（或日志里那个），别假设 8080。
+    """
+    port = port or qb_live_port() or qb_webui_port_from_log() or QB_PORT
     body, ctype = _multipart({"urls": magnet})
     req = urllib.request.Request(
         QB_API % port + "/torrents/add", data=body,

@@ -152,23 +152,30 @@ def configure(log, port=providers.QB_PORT):
                 "~/Library/Application Support/qBittorrent/nova3/engines"), "jackettless.py")
             _add(log, "搜索插件：%s" % ("在" if os.path.isfile(eng) else "没有，只用内置三个源"))
             return True
-    # 配置对、进程也起来了，接口却始终不通：先看这个构建是不是根本没有 WebUI。
-    # 精简重打包的 qBittorrent 会剥掉 Contents/Resources/webui，那种构建改一万次配置
-    # 也起不来 —— 这时候让用户「点重试」是骗人，应该直接说清楚并回落到弹窗递种子。
-    if not providers.qb_webui_shipped():
-        _add(log, "这个 qBittorrent 没有 Web 界面（构建里没有 Resources/webui）")
-        _add(log, "加入下载会改成弹窗方式递给它：会弹一次确认框，多点一下")
-        _save("ready", _ready_step(), log)
+    # 配置对、进程也起来了，接口却始终不通。先分清两种完全不同的情况：
+    #   a) 它压根没启动 WebUI —— 那再怎么点重试都没用，回落到弹窗递种子，如实说；
+    #   b) 它启动了，只是端口不是我们猜的那个 —— 改端口，别让用户去背这个锅。
+    port = providers.qb_webui_port_from_log()
+    if port and providers.qb_ready(port):
+        _add(log, "它开在 127.0.0.1:%d，记下来" % port)
+        _save("ready", "qBittorrent 已就绪（127.0.0.1:%d），点「加入下载」自动收种子" % port, log)
         return True
-    _save("failed", "配置改完了但接口没起来，点重试", log)
-    return False
+    if providers.qb_webui_enabled_in_log():
+        _add(log, "日志里说 WebUI 起来过（%s），但这会儿连不上" % (port or "端口未知"))
+        _save("failed", "WebUI 起来过又断了，重启一次 qBittorrent 再点重试", log)
+        return False
+    _add(log, "日志里没有 WebUI 启动记录：这个 qBittorrent 没开 Web 界面")
+    _add(log, "加入下载会改成弹窗方式递给它：会弹一次确认框，多点一下")
+    _save("ready", "这个 qBittorrent 没开 Web 界面；加入下载会弹窗递给它", log)
+    return True
 
 
 def _ready_step():
-    """「就绪」这句要说实话：有的 qBittorrent 构建没有 WebUI，那就得弹窗递种子。"""
+    """「就绪」这句要说实话：走接口和只能弹窗，是两种体验。"""
     if providers.qb_ready():
-        return "qBittorrent 已就绪，点「加入下载」就自动收种子"
-    return "qBittorrent 能收了，但它这个构建没有 Web 界面：加入下载会弹一次确认框"
+        port = providers.qb_live_port()
+        return "qBittorrent 已就绪（127.0.0.1:%s），点「加入下载」自动收种子" % (port or "8080")
+    return "这个 qBittorrent 没开 Web 界面：加入下载会弹一次确认框"
 
 
 def run(agree=None, force=False):
