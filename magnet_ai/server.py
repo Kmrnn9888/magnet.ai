@@ -524,7 +524,8 @@ class H(BaseHTTPRequestHandler):
                 bottle = body.get("bottle") or "Apps"
                 if not d or not os.path.isdir(d) or not steps:
                     return self._send(200, json.dumps({"ok": False, "why": "没有可执行的安装计划"}, ensure_ascii=False))
-                res = inst.run_all(steps, bottle, d)
+                res = inst.run_all(steps, bottle, d,
+                                   confirmer=(lambda *a: bool(body.get("confirm"))))
                 if res.get("ok"):
                     inst.remember({"steps": steps, "key": body.get("key") or "unknown",
                                    "structure": body.get("structure") or "",
@@ -536,7 +537,8 @@ class H(BaseHTTPRequestHandler):
                 bottle = body.get("bottle") or "Apps"
                 d = body.get("dir") or ""
                 try:
-                    ok, log = inst.run_step(step, bottle, d)
+                    ok, log = inst.run_step(step, bottle, d,
+                                            confirmer=(lambda *a: bool(body.get("confirm"))))
                 except Exception as e:  # noqa: BLE001
                     ok, log = False, f"{type(e).__name__}: {e}"
                 return self._send(200, json.dumps({"ok": ok, "log": log[-1500:]}, ensure_ascii=False))

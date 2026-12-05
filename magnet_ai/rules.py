@@ -53,8 +53,45 @@ RELEASE_GROUP = [
     (r"\bdodi\b", "DODI", ""),
 ]
 
-SMALL = 200 * 1024 * 1024     # below this a "release" is usually a stub or a fake
 FEW_SEEDS = 3
+STUB = 8 * 1024 * 1024          # below this, *anything* is a stub, whatever it is
+
+# A movie under 200MB is suspicious; a 2MB epub is normal. So the "too small to
+# be real" line depends on what the release actually is. Keyed by the category
+# `category()` guesses from the name; unknown kinds fall back to STUB.
+MIN_SIZE = {
+    "video":    200 * 1024 * 1024,
+    "game":     200 * 1024 * 1024,
+    "software":  20 * 1024 * 1024,
+    "audio":      5 * 1024 * 1024,
+    "ebook":     64 * 1024,
+}
+
+# order matters: the first match wins. ebook/audio before video/game so that a
+# "Movie OST FLAC" is audio, not a 5MB video.
+CATEGORY = [
+    ("ebook",    r"epub|mobi|azw3|\bpdf\b|电子书|ebook"),
+    ("audio",    r"flac|\bwav\b|\bdsd\b|\bmp3\b|\bost\b|原声|\balbum\b"),
+    ("video",    r"2160p|1080p|720p|\b4k\b|remux|blu-?ray|web-?dl|hdtv|hevc|h\.?265|x264|x265|dvdrip"),
+    ("game",     r"repack|fitgirl|xatab|\bdodi\b|\bcpy\b|codex|plaza|\brune\b|razor1911|elamigos|online-?fix"),
+    ("software", r"\.dmg|\.pkg|\bmac(os)?\b|\.exe\b|setup|installer"),
+]
+
+SMALL = MIN_SIZE["video"]       # kept for back-compat; prefer size_floor(name)
+
+
+def category(name):
+    """Guess what a release is, so the size floor fits it. Never raises."""
+    low = (name or "").lower()
+    for cat, pat in CATEGORY:
+        if re.search(pat, low):
+            return cat
+    return "other"
+
+
+def size_floor(name):
+    """The smallest believable size for this kind of release, in bytes."""
+    return MIN_SIZE.get(category(name), STUB)
 
 
 def _hit(name, table):
@@ -75,7 +112,7 @@ def judge(rec):
     if rec.get("seeds", 0) < FEW_SEEDS:
         verdict, reasons = "warn", ["种子太少"]
     size = rec.get("size") or 0
-    if size and size < SMALL:
+    if size and size < size_floor(name):
         verdict = "warn"
         reasons.append("体积异常小，可能是假种")
     return {"verdict": verdict, "tags": tags, "note": "；".join(reasons)}

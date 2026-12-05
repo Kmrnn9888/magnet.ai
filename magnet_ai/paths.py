@@ -123,15 +123,24 @@ def vendor_dir():
 
 
 def tmp_dir(create=False):
-    return path("tmp", create=create)
+    d = path("tmp")
+    if create:
+        os.makedirs(d, exist_ok=True)
+    return d
 
 
 def log_dir(create=False):
-    return path("logs", create=create)
+    d = path("logs")
+    if create:
+        os.makedirs(d, exist_ok=True)
+    return d
 
 
 def usage_dir(create=False):
-    return path("usage", create=create)
+    d = path("usage")
+    if create:
+        os.makedirs(d, exist_ok=True)
+    return d
 
 
 def downloads():

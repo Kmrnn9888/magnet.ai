@@ -1,5 +1,34 @@
 # 变更记录
 
+## Unreleased
+
+执行层与判定的加固，全部带回归测试。
+
+### 安全
+
+- `run_exe` / `run_sh` 在**执行前**再 realpath 校验一次目标：`_clean_steps` 生成计划
+  时验过一次，但检查到执行之间仍有 TOCTOU 窗口，现在两个动作各补一道闸，符号链接
+  指向别处就拒绝执行。
+- 新增 `MAGNET_AI_REQUIRE_CONFIRM_RUN=1`：`run_sh` / `run_exe` 这两个会执行下载来
+  代码的动作，必须先经确认回调；没有回调就一律拒绝。`run_step` / `run_all` 新增
+  `confirmer` 参数，server 的 `/api/install/*` 用请求体的 `confirm` 字段驱动，
+  MCP 的 `apply=true` 算作确认。默认（不设环境变量）行为不变。
+- `run_sh` 的预演与确认里会列出脚本前 40 行（`script_preview`），让人在批准前看得到
+  它到底干什么。
+- `_admin()` 改用 `_osa_str()` 生成 AppleScript 字符串字面量，不再借用
+  `json.dumps`：反斜杠、引号各自转义，含换行的路径直接拒绝，堵掉双重解析的注入面。
+
+### 判定
+
+- 体积下限改为**按分类**（`rules.category` / `rules.size_floor`）：视频/游戏 200MB、
+  软件 20MB、音频 5MB、电子书 64KB，未知类型 8MB。此前统一 200MB 会把 2MB 的 epub、
+  30MB 的 FLAC 误判成「体积异常小」。
+
+### 状态目录
+
+- `tmp_dir` / `log_dir` / `usage_dir` 的 `create=True` 现在真的建出对应子目录，不再
+  只建父目录（否则 `run_script` 往 `<data>/tmp` 拷补丁时会失败）。
+
 ## 0.6.0
 
 发布就绪与执行层加固。没有新功能，都是「能不能让人放心用」的问题。

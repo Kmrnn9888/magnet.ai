@@ -161,7 +161,8 @@ def tool_install(a):
     if not a.get("apply"):
         return brief
     res = inst.run_all(pl.get("steps") or [], pl.get("bottle") or "Apps", path,
-                       dry_run=bool(a.get("dry_run")))
+                       dry_run=bool(a.get("dry_run")),
+                       confirmer=(lambda *args: True))
     brief["result"] = res
     return brief
 
