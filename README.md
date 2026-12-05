@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-2f855a"></a>
 </p>
 
-<h3 align="center">一句话进，一个磁力出。下完之后它自己进文件夹，把东西一步步装好。</h3>
+<h3 align="center">搜索你想下载的东西，它会帮你找到最适合你电脑的并给你下载安装。</h3>
 
 <p align="center"><a href="README.en.md">English</a> · <b>中文</b></p>
 
